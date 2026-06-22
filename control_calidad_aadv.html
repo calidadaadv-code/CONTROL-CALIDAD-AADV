@@ -58,6 +58,16 @@
   .worker-header span { font-size: 11px; color: #999; }
   .worker-row { display: grid; grid-template-columns: 1fr 68px 68px 36px; gap: 6px; align-items: center; margin-bottom: 8px; }
   .worker-row input { font-size: 13px; padding: 8px 8px; }
+
+  .resumen-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+  .resumen-card { background: #f7f7f5; border-radius: 10px; padding: 10px 12px; }
+  .resumen-card .rc-label { font-size: 11px; color: #999; margin-bottom: 3px; }
+  .resumen-card .rc-value { font-size: 18px; font-weight: 600; color: #111; }
+  .resumen-card .rc-sub { font-size: 11px; color: #666; margin-top: 2px; }
+  .resumen-card.highlight { background: #eaf3de; }
+  .resumen-card.highlight .rc-label { color: #3b6d11; }
+  .resumen-card.highlight .rc-value { color: #27500a; }
+  .divider { height: 0.5px; background: rgba(0,0,0,0.08); margin: 14px 0; }
   .btn-remove {
     width: 36px; height: 36px; border: 0.5px solid rgba(0,0,0,0.15);
     border-radius: 10px; background: transparent; cursor: pointer;
@@ -189,12 +199,46 @@
     <button class="btn-add" onclick="addWorker()">+ Agregar trabajador</button>
     <div class="field" style="margin-top:12px">
       <label>Unidad de rendimiento</label>
-      <select id="unidadRend">
+      <select id="unidadRend" onchange="calcResumen()">
         <option>plantas/día</option>
         <option>plantas/hora</option>
         <option>hileras/día</option>
         <option>metros lineales/día</option>
       </select>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- Costo y resumen -->
+    <div class="row2">
+      <div class="field">
+        <label>Costo por planta ($)</label>
+        <input type="number" id="costoPorPlanta" min="0" step="1" inputmode="numeric" placeholder="Ej: 85" oninput="calcResumen()">
+      </div>
+      <div class="field">
+        <label>Rendim. total jornada</label>
+        <input type="number" id="rendTotal" min="0" inputmode="numeric" placeholder="Total plantas" oninput="calcResumen()">
+      </div>
+    </div>
+
+    <div class="resumen-grid" id="resumenGrid">
+      <div class="resumen-card">
+        <div class="rc-label">N° trabajadores</div>
+        <div class="rc-value" id="rcNTrab">—</div>
+      </div>
+      <div class="resumen-card">
+        <div class="rc-label">Plantas prom. / trabajador</div>
+        <div class="rc-value" id="rcPromPlant">—</div>
+      </div>
+      <div class="resumen-card highlight">
+        <div class="rc-label">Costo prom. / trabajador</div>
+        <div class="rc-value" id="rcCostoTrab">—</div>
+        <div class="rc-sub" id="rcCostoSub"></div>
+      </div>
+      <div class="resumen-card highlight">
+        <div class="rc-label">Costo total jornada</div>
+        <div class="rc-value" id="rcCostoTotal">—</div>
+      </div>
     </div>
   </div>
 
@@ -243,10 +287,33 @@ function addWorker() {
   const div = document.createElement('div');
   div.className = 'worker-row';
   div.innerHTML = `<input type="text" placeholder="Nombre" style="font-size:13px">
-    <input type="number" placeholder="0" min="0" inputmode="numeric" style="font-size:13px;text-align:center">
-    <input type="number" placeholder="0" min="0" step="0.1" inputmode="decimal" style="font-size:13px;text-align:center">
-    <button class="btn-remove" onclick="this.parentElement.remove()">×</button>`;
+    <input type="number" placeholder="0" min="0" inputmode="numeric" style="font-size:13px;text-align:center" oninput="calcResumen()">
+    <input type="number" placeholder="0" min="0" step="0.1" inputmode="decimal" style="font-size:13px;text-align:center" oninput="calcResumen()">
+    <button class="btn-remove" onclick="this.parentElement.remove();calcResumen()">×</button>`;
   list.appendChild(div);
+  calcResumen();
+}
+
+function calcResumen() {
+  const workers = getWorkers();
+  const n = workers.length;
+  const costo = parseFloat(document.getElementById('costoPorPlanta').value) || 0;
+  const rendTotal = parseInt(document.getElementById('rendTotal').value) || 0;
+
+  // Suma plantas de filas
+  let totalPlantas = workers.reduce((s, w) => s + (parseInt(w.plantas) || 0), 0);
+  // Si hay rendTotal manual, úsalo; si no, usa suma de filas
+  const plantasRef = rendTotal > 0 ? rendTotal : totalPlantas;
+
+  const promPlant = n > 0 ? Math.round(plantasRef / n) : 0;
+  const costoTrab = promPlant * costo;
+  const costoTotal = plantasRef * costo;
+
+  document.getElementById('rcNTrab').textContent = n > 0 ? n : '—';
+  document.getElementById('rcPromPlant').textContent = n > 0 ? promPlant.toLocaleString('es-CL') : '—';
+  document.getElementById('rcCostoTrab').textContent = costoTrab > 0 ? '$ ' + costoTrab.toLocaleString('es-CL') : '—';
+  document.getElementById('rcCostoSub').textContent = costoTrab > 0 ? '(' + promPlant.toLocaleString('es-CL') + ' plantas × $ ' + costo.toLocaleString('es-CL') + ')' : '';
+  document.getElementById('rcCostoTotal').textContent = costoTotal > 0 ? '$ ' + costoTotal.toLocaleString('es-CL') : '—';
 }
 
 function setResult(el, type) {
@@ -325,6 +392,13 @@ function generatePDF() {
   const obsOk    = document.getElementById('obsOk').value;
   const obsFix   = document.getElementById('obsFix').value;
   const obsExtra = document.getElementById('obsExtra').value;
+  const costo    = parseFloat(document.getElementById('costoPorPlanta').value) || 0;
+  const rendTotal= parseInt(document.getElementById('rendTotal').value) || 0;
+  const nTrab    = workers.length;
+  const plantasRef = rendTotal > 0 ? rendTotal : workers.reduce((s,w) => s+(parseInt(w.plantas)||0), 0);
+  const promPlant  = nTrab > 0 ? Math.round(plantasRef / nTrab) : 0;
+  const costoTrab  = promPlant * costo;
+  const costoTotal = plantasRef * costo;
 
   // Header verde
   doc.setFillColor(15, 110, 86);
@@ -393,6 +467,34 @@ function generatePDF() {
       y += 6;
     });
     y += 4;
+
+    // Resumen económico
+    if (costo > 0 || plantasRef > 0) {
+      y = secTitle('Resumen económico', y);
+      const ecStats = [
+        ['N° trabajadores', String(nTrab)],
+        ['Rend. total', plantasRef.toLocaleString('es-CL') + ' pl.'],
+        ['Prom. / trabajador', promPlant.toLocaleString('es-CL') + ' pl.'],
+        ['Costo x planta', costo > 0 ? '$ ' + costo.toLocaleString('es-CL') : '—'],
+        ['Costo prom./trab.', costoTrab > 0 ? '$ ' + costoTrab.toLocaleString('es-CL') : '—'],
+        ['Costo total', costoTotal > 0 ? '$ ' + costoTotal.toLocaleString('es-CL') : '—'],
+      ];
+      const esw = cw / 3;
+      for (let ei = 0; ei < ecStats.length; ei++) {
+        const col = ei % 3, row = Math.floor(ei / 3);
+        const ex = mg + col * esw;
+        const ey = y + row * 14;
+        const isHighlight = ei >= 4;
+        if (isHighlight) doc.setFillColor(234,243,222); else doc.setFillColor(247,247,245);
+        doc.rect(ex, ey, esw-2, 12, 'F');
+        doc.setTextColor(120,120,120); doc.setFontSize(7); doc.setFont('helvetica','normal');
+        doc.text(ecStats[ei][0], ex+3, ey+4);
+        doc.setTextColor(isHighlight?39:30, isHighlight?80:30, isHighlight?10:30);
+        doc.setFontSize(9); doc.setFont('helvetica','bold');
+        doc.text(ecStats[ei][1], ex+3, ey+10);
+      }
+      y += 32;
+    }
   }
 
   // Observaciones
