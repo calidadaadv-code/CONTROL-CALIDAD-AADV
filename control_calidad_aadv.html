@@ -486,13 +486,17 @@ function generatePDF() {
     doc.text('RESULTADOS — Cuantificación y Evaluación de Plantas', mg+3, y+5);
     y += 10;
 
-    const colWidths = [18, 18, 36, 36, 42, 46, 48, 38];
+    // Anchos ajustados para sumar exactamente cw (273mm)
+    const colWidths = [16, 16, 34, 34, 40, 44, 46, 43];
     const colNames = ['N° Hilera', 'Plantas\neval.', '1. Rama vigorosa\nreemplazo amarrada\n≥80%', '2. Elim. chupones\nsin reemplazo\n≥80%', '3. Despunte ramillas\nde eje para reemplazo\n≥80%', '4. Elim. ramas\nvigorosas >15mm\n≥80%', '5. Despunte ramillas\ntijera (20cm)\n≥80%', '6. Rebaje ramillas\nendardadas\n≥90%'];
 
     // Header tabla
     let x = mg;
-    doc.setFillColor(12, 76, 60); doc.setTextColor(255,255,255); doc.setFontSize(7.5); doc.setFont('helvetica','bold');
+    doc.setTextColor(255,255,255); doc.setFontSize(7.5); doc.setFont('helvetica','bold');
     colNames.forEach((name, i) => {
+      // IMPORTANTE: el color de relleno debe reasignarse en cada iteración,
+      // ya que jsPDF pierde el estado de fill tras dibujar texto en negrita.
+      doc.setFillColor(12, 76, 60);
       doc.rect(x, y, colWidths[i]-0.5, 16, 'F');
       const lines = name.split('\n');
       lines.forEach((l, li) => doc.text(l, x + colWidths[i]/2 - doc.getTextWidth(l)/2, y + 5 + li*4));
