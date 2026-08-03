@@ -471,9 +471,9 @@ function loadAndFixOrientation(file, callback) {
           default: break;
         }
         ctx.drawImage(img, 0, 0, w, h);
-        callback(canvas.toDataURL('image/jpeg', 0.85));
+        callback({ url: canvas.toDataURL('image/jpeg', 0.85), w: canvas.width, h: canvas.height });
       };
-      img.onerror = function() { callback(e.target.result); }; // fallback: usa la original si algo falla
+      img.onerror = function() { callback({ url: e.target.result, w: 0, h: 0 }); }; // fallback: usa la original si algo falla
       img.src = e.target.result;
     };
     reader.readAsDataURL(file);
@@ -482,8 +482,8 @@ function loadAndFixOrientation(file, callback) {
 
 function addPhotos(e) {
   Array.from(e.target.files).forEach(file => {
-    loadAndFixOrientation(file, (dataUrl) => {
-      photos.push(dataUrl);
+    loadAndFixOrientation(file, (result) => {
+      photos.push(result);
       renderPhotos();
     });
   });
@@ -496,7 +496,7 @@ function renderPhotos() {
   photos.forEach((p, i) => {
     const div = document.createElement('div');
     div.className = 'photo-thumb';
-    div.innerHTML = `<img src="${p}"><button class="photo-del" onclick="removePhoto(${i})">×</button>`;
+    div.innerHTML = `<img src="${p.url}"><button class="photo-del" onclick="removePhoto(${i})">×</button>`;
     grid.appendChild(div);
   });
   const addBtn = document.createElement('div');
@@ -723,13 +723,25 @@ function generatePDF() {
     doc.setFillColor(234,243,222); doc.rect(mg,y,cw,7,'F');
     doc.setTextColor(59,109,17); doc.setFontSize(9); doc.setFont('helvetica','bold');
     doc.text('Fotografías de evidencia',mg+3,y+5); y+=10;
-    const iw=(cw-8)/4, ih=iw*0.65;
+    const iw=(cw-8)/4, ih=iw*0.9;
     let col=0;
     for(let i=0;i<photos.length;i++){
       if(col===0&&i>0)y+=ih+4;
       if(y+ih>ph-10){doc.addPage();y=mg;col=0;}
       const px=mg+col*(iw+3);
-      try{doc.addImage(photos[i],'JPEG',px,y,iw,ih);}catch(e){}
+      // Fondo de celda + borde, luego la imagen se dibuja centrada dentro
+      // respetando su proporción real (contain), para no deformarla.
+      doc.setFillColor(245,245,245); doc.rect(px,y,iw,ih,'F');
+      const photo = photos[i];
+      try{
+        let drawW = iw, drawH = ih, offX = px, offY = y;
+        if (photo.w && photo.h) {
+          const scale = Math.min(iw/photo.w, ih/photo.h);
+          drawW = photo.w*scale; drawH = photo.h*scale;
+          offX = px + (iw-drawW)/2; offY = y + (ih-drawH)/2;
+        }
+        doc.addImage(photo.url,'JPEG',offX,offY,drawW,drawH);
+      }catch(e){}
       doc.setDrawColor(200,200,200); doc.setLineWidth(0.3); doc.rect(px,y,iw,ih);
       col++; if(col===4)col=0;
     }
