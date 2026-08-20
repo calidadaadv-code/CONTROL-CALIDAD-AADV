@@ -103,7 +103,7 @@ select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
     <div class="row2">
       <div class="field"><label>Fecha</label><input type="date" id="fecha"></div>
       <div class="field"><label>Labor</label>
-        <select id="labor">
+        <select id="labor" onchange="onLaborChange()">
           <option>Poda</option><option>Amarra de laterales</option><option>Poda + amarra</option>
           <option>Raleo</option><option>Cosecha</option>
           <option>Postura Banda Inia</option><option>Aplicación Banda Inia</option>
@@ -131,7 +131,7 @@ select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
       <svg viewBox="0 0 24 24"><path d="M9 17H5a2 2 0 00-2 2v2h18v-2a2 2 0 00-2-2h-4m-4 0V3m0 14l-3-3m3 3l3-3"/></svg>
       Cuantificación y Evaluación de Plantas
     </div>
-    <p style="font-size:11px;color:#888;margin-bottom:12px">Ingresa una fila por hilera evaluada. Escala 1–5 por criterio (1=muy malo, 5=excelente).</p>
+    <p style="font-size:11px;color:#888;margin-bottom:12px">Ingresa una fila por hilera evaluada. Escala 1–5 por criterio (1=muy malo, 5=excelente). Los criterios se ajustan según la Labor seleccionada.</p>
 
     <div id="hileras-container"></div>
     <button class="btn-add-hilera" onclick="addHilera()">+ Agregar hilera evaluada</button>
@@ -141,21 +141,7 @@ select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
       <div style="font-size:11px;font-weight:600;color:#0F6E56;margin-bottom:6px;text-transform:uppercase;letter-spacing:.05em">Resultados — Cumplimiento pauta (%)</div>
       <div style="overflow-x:auto">
         <table class="eval-resumen-tabla" id="eval-tabla">
-          <thead>
-            <tr>
-              <th class="hdr-main" rowspan="2">N° Hilera</th>
-              <th class="hdr-main" rowspan="2">Plantas eval.</th>
-              <th colspan="6" class="hdr-main">Cumplimiento pauta (%)</th>
-            </tr>
-            <tr>
-              <th>Rama vigente<br>reemplazo<br><span class="rango-badge">≥80%</span></th>
-              <th>Elim. chupones<br>sin reemplazo<br><span class="rango-badge">≥80%</span></th>
-              <th>Despunte<br>ramillas eje<br><span class="rango-badge">≥80%</span></th>
-              <th>Elim. ramas<br>vigorosas &gt;15mm<br><span class="rango-badge">≥80%</span></th>
-              <th>Despunte<br>ramillas tijera<br><span class="rango-badge">≥80%</span></th>
-              <th>Rebaje ramillas<br>endardadas<br><span class="rango-badge">≥90%</span></th>
-            </tr>
-          </thead>
+          <thead id="eval-thead"></thead>
           <tbody id="eval-tbody"></tbody>
         </table>
       </div>
@@ -240,15 +226,31 @@ select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
 </div>
 
 <script>
-// ── CRITERIOS DE EVALUACIÓN ──
-const CRITERIOS = [
-  { label: 'Dejar rama vigorosa para reemplazo amarrada', rango: 80 },
-  { label: 'Eliminar chupones que no serán reemplazos', rango: 80 },
-  { label: 'Despunte de ramillas débiles desde el eje para reemplazo', rango: 80 },
-  { label: 'Eliminación de ramas vigorosas (>15mm) de los cargadores', rango: 80 },
-  { label: 'Despunte de ramillas que nacen por arriba o por abajo del cargador al largo de una tijera (20cm)', rango: 80 },
-  { label: 'Rebaje de ramillas débiles endardadas', rango: 90 },
-];
+// ── CRITERIOS DE EVALUACIÓN POR LABOR ──
+// Cada criterio tiene: label (descripción completa, usada junto a la escala 1-5),
+// corto (etiqueta breve para el encabezado de la tabla, admite <br>), rango (% mínimo esperado).
+const CRITERIOS_POR_LABOR = {
+  'Poda': [
+    { label: 'Dejar rama vigorosa para reemplazo amarrada', corto: 'Rama vigente<br>reemplazo', rango: 80 },
+    { label: 'Eliminar chupones que no serán reemplazos', corto: 'Elim. chupones<br>sin reemplazo', rango: 80 },
+    { label: 'Despunte de ramillas débiles desde el eje para reemplazo', corto: 'Despunte<br>ramillas eje', rango: 80 },
+    { label: 'Eliminación de ramas vigorosas (>15mm) de los cargadores', corto: 'Elim. ramas<br>vigorosas &gt;15mm', rango: 80 },
+    { label: 'Despunte de ramillas que nacen por arriba o por abajo del cargador al largo de una tijera (20cm)', corto: 'Despunte<br>ramillas tijera', rango: 80 },
+    { label: 'Rebaje de ramillas débiles endardadas', corto: 'Rebaje ramillas<br>endardadas', rango: 90 },
+  ],
+  'Raleo': [
+    { label: 'Se respeta pauta dictada por supervisor', corto: 'Respeta pauta<br>del supervisor', rango: 85 },
+    { label: 'Ralea todas las ramillas de la planta', corto: 'Ralea todas<br>las ramillas', rango: 85 },
+    { label: 'Avanza planta a planta respetando instrucciones de supervisor', corto: 'Avanza planta<br>a planta', rango: 85 },
+    { label: 'Eliminan frutos pegados al eje', corto: 'Elim. frutos<br>pegados al eje', rango: 85 },
+    { label: 'Se respeta cantidad de frutos por medida de ramilla', corto: 'Cantidad frutos<br>por ramilla', rango: 85 },
+  ],
+};
+// Para labores sin pauta propia, se usa la de Poda como base general.
+function getCriteriosActuales() {
+  const labor = document.getElementById('labor').value;
+  return CRITERIOS_POR_LABOR[labor] || CRITERIOS_POR_LABOR['Poda'];
+}
 
 // Convierte puntaje promedio 1-5 a % de cumplimiento
 function scoreToPercent(avg) {
@@ -261,7 +263,8 @@ let hileraCount = 0;
 
 function addHilera() {
   const id = ++hileraCount;
-  hileras.push({ id, hilera: '', plantas: '', scores: [0,0,0,0,0,0] });
+  const n = getCriteriosActuales().length;
+  hileras.push({ id, hilera: '', plantas: '', scores: new Array(n).fill(0) });
   renderHileras();
 }
 
@@ -270,12 +273,32 @@ function removeHilera(id) {
   renderHileras();
 }
 
-function setScore(hileraId, critIdx, val) {
-  const h = hileras.find(x => x.id === hileraId);
-  if (h) { h.scores[critIdx] = val; renderTabla(); }
+// Se llama al cambiar la Labor: la tabla de criterios (y sus escalas 1-5)
+// se ajusta automáticamente a la pauta correspondiente. Como los criterios
+// cambian, las calificaciones ya marcadas se reinician para esa nueva pauta.
+function onLaborChange() {
+  const n = getCriteriosActuales().length;
+  hileras.forEach(h => { h.scores = new Array(n).fill(0); });
+  renderEvalThead();
+  renderHileras();
+}
+
+function renderEvalThead() {
+  const crit = getCriteriosActuales();
+  const thead = document.getElementById('eval-thead');
+  const row2 = crit.map(c => `<th>${c.corto}<br><span class="rango-badge">≥${c.rango}%</span></th>`).join('');
+  thead.innerHTML = `
+    <tr>
+      <th class="hdr-main" rowspan="2">N° Hilera</th>
+      <th class="hdr-main" rowspan="2">Plantas eval.</th>
+      <th colspan="${crit.length}" class="hdr-main">Cumplimiento pauta (%)</th>
+    </tr>
+    <tr>${row2}</tr>
+  `;
 }
 
 function renderHileras() {
+  const CRITERIOS = getCriteriosActuales();
   const cont = document.getElementById('hileras-container');
   cont.innerHTML = '';
   hileras.forEach(h => {
@@ -323,9 +346,10 @@ function renderTabla() {
   wrap.style.display = 'block';
   tbody.innerHTML = '';
 
-  // Totales acumulados
-  const totScores = [0,0,0,0,0,0];
-  const totCounts = [0,0,0,0,0,0];
+  const CRITERIOS = getCriteriosActuales();
+  const n = CRITERIOS.length;
+  const totScores = new Array(n).fill(0);
+  const totCounts = new Array(n).fill(0);
   let totPlantas = 0;
 
   hileras.forEach(h => {
@@ -334,7 +358,7 @@ function renderTabla() {
     const tr = document.createElement('tr');
     let cells = `<td style="font-weight:600;color:#0F6E56">${h.hilera||'—'}</td><td>${plantas||'—'}</td>`;
     CRITERIOS.forEach((c, ci) => {
-      const sc = h.scores[ci];
+      const sc = h.scores[ci] || 0;
       if (sc > 0) { totScores[ci] += sc; totCounts[ci]++; }
       const pct = sc > 0 ? scoreToPercent(sc) : null;
       let cls = '';
@@ -439,7 +463,8 @@ function getOrientation(file, callback) {
 
 // Dibuja la foto en un canvas aplicando la rotación/espejo correcto
 // según el tag EXIF, y devuelve un dataURL con la orientación ya "quemada"
-// en los píxeles. Así se ve igual en la miniatura y en el PDF.
+// en los píxeles, junto con las dimensiones finales del canvas (para poder
+// respetar su proporción real al insertarla en el PDF, sin deformarla).
 // De paso, reduce el tamaño si la foto es muy grande (celulares actuales
 // entregan fotos de 10-15MB que hacen el PDF pesadísimo e innecesario).
 function loadAndFixOrientation(file, callback) {
@@ -570,15 +595,19 @@ function generatePDF() {
     h.scores.some(s => s > 0)
   );
   if (hileraConDatos.length > 0) {
+    const CRIT = getCriteriosActuales();
+    const nCrit = CRIT.length;
+
     // Título sección
     doc.setFillColor(234,243,222); doc.rect(mg, y, cw, 7, 'F');
     doc.setTextColor(59,109,17); doc.setFontSize(9); doc.setFont('helvetica','bold');
     doc.text('RESULTADOS — Cuantificación y Evaluación de Plantas', mg+3, y+5);
     y += 10;
 
-    // Anchos ajustados para sumar exactamente cw (273mm)
-    const colWidths = [16, 16, 34, 34, 40, 44, 46, 43];
-    const colNames = ['N° Hilera', 'Plantas\neval.', '1. Rama vigorosa\nreemplazo amarrada\n>=80%', '2. Elim. chupones\nsin reemplazo\n>=80%', '3. Despunte ramillas\nde eje para reemplazo\n>=80%', '4. Elim. ramas\nvigorosas >15mm\n>=80%', '5. Despunte ramillas\ntijera (20cm)\n>=80%', '6. Rebaje ramillas\nendardadas\n>=90%'];
+    // Anchos: primeras dos columnas fijas, el resto se reparte entre los criterios activos
+    const critColW = (cw - 32) / nCrit;
+    const colWidths = [16, 16, ...new Array(nCrit).fill(critColW)];
+    const colNames = ['N° Hilera', 'Plantas\neval.', ...CRIT.map((c, i) => `${i+1}. ${c.corto.replace(/<br>/g,'\n')}\n>=${c.rango}%`)];
 
     // Header tabla
     let x = mg;
@@ -595,8 +624,8 @@ function generatePDF() {
     y += 17;
 
     // Filas datos
-    const totScores2 = [0,0,0,0,0,0];
-    const totCounts2 = [0,0,0,0,0,0];
+    const totScores2 = new Array(nCrit).fill(0);
+    const totCounts2 = new Array(nCrit).fill(0);
     let totPlantas2 = 0;
 
     hileraConDatos.forEach((h, hi) => {
@@ -612,8 +641,8 @@ function generatePDF() {
       doc.setFont('helvetica','normal');
       doc.text(String(plantas||'—'), x + colWidths[1]/2 - doc.getTextWidth(String(plantas||'—'))/2, y+5); x += colWidths[1];
 
-      CRITERIOS.forEach((c, ci) => {
-        const sc = h.scores[ci];
+      CRIT.forEach((c, ci) => {
+        const sc = h.scores[ci] || 0;
         if (sc > 0) { totScores2[ci] += sc; totCounts2[ci]++; }
         const pct2 = sc > 0 ? scoreToPercent(sc) : null;
         const txt = pct2 !== null ? pct2+'%' : '—';
@@ -636,7 +665,7 @@ function generatePDF() {
     doc.setTextColor(60,30,0); doc.setFontSize(8); doc.setFont('helvetica','bold');
     doc.text('TOTAL', x + colWidths[0]/2 - doc.getTextWidth('TOTAL')/2, y+5); x += colWidths[0];
     doc.text(String(totPlantas2||'—'), x + colWidths[1]/2 - doc.getTextWidth(String(totPlantas2||'—'))/2, y+5); x += colWidths[1];
-    CRITERIOS.forEach((c, ci) => {
+    CRIT.forEach((c, ci) => {
       const avg = totCounts2[ci] > 0 ? totScores2[ci]/totCounts2[ci] : null;
       const pct2 = avg !== null ? scoreToPercent(avg) : null;
       const txt = pct2 !== null ? pct2+'%' : '—';
@@ -761,7 +790,8 @@ function generatePDF() {
 }
 
 document.getElementById('fecha').value = new Date().toISOString().split('T')[0];
-// Agregar una hilera inicial por defecto
+// Construir encabezado de la tabla y agregar una hilera inicial por defecto
+renderEvalThead();
 addHilera();
 </script>
 </body>
