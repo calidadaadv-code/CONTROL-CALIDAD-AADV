@@ -126,7 +126,7 @@ select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.o
   </div>
 
   <!-- NUEVA: Cuantificación de plantas -->
-  <div class="section">
+  <div class="section" id="seccion-plantas">
     <div class="section-title">
       <svg viewBox="0 0 24 24"><path d="M9 17H5a2 2 0 00-2 2v2h18v-2a2 2 0 00-2-2h-4m-4 0V3m0 14l-3-3m3 3l3-3"/></svg>
       Cuantificación y Evaluación de Plantas
@@ -252,6 +252,15 @@ function getCriteriosActuales() {
   return CRITERIOS_POR_LABOR[labor] || CRITERIOS_POR_LABOR['Poda'];
 }
 
+// La sección de Cuantificación y Evaluación de Plantas solo aplica a Poda y Raleo.
+const LABORES_CON_EVAL_PLANTAS = ['Poda', 'Raleo'];
+function laborTieneEvalPlantas() {
+  return LABORES_CON_EVAL_PLANTAS.includes(document.getElementById('labor').value);
+}
+function actualizarVisibilidadSeccionPlantas() {
+  document.getElementById('seccion-plantas').style.display = laborTieneEvalPlantas() ? '' : 'none';
+}
+
 // Convierte puntaje promedio 1-5 a % de cumplimiento
 function scoreToPercent(avg) {
   if (!avg || avg === 0) return null;
@@ -273,10 +282,12 @@ function removeHilera(id) {
   renderHileras();
 }
 
-// Se llama al cambiar la Labor: la tabla de criterios (y sus escalas 1-5)
-// se ajusta automáticamente a la pauta correspondiente. Como los criterios
-// cambian, las calificaciones ya marcadas se reinician para esa nueva pauta.
+// Se llama al cambiar la Labor: la sección solo se muestra para Poda/Raleo,
+// y la tabla de criterios (y sus escalas 1-5) se ajusta automáticamente a la
+// pauta correspondiente. Como los criterios cambian, las calificaciones ya
+// marcadas se reinician para esa nueva pauta.
 function onLaborChange() {
+  actualizarVisibilidadSeccionPlantas();
   const n = getCriteriosActuales().length;
   hileras.forEach(h => { h.scores = new Array(n).fill(0); });
   renderEvalThead();
@@ -545,7 +556,7 @@ function generatePDF() {
     (h.plantas !== '' && h.plantas != null) ||
     h.scores.some(s => s > 0)
   );
-  if (hileraConDatos.length > 0) {
+  if (laborTieneEvalPlantas() && hileraConDatos.length > 0) {
     const CRIT = getCriteriosActuales();
     const nCrit = CRIT.length;
 
@@ -749,8 +760,9 @@ function generatePDF() {
 }
 
 document.getElementById('fecha').value = new Date().toISOString().split('T')[0];
-// Construir encabezado de la tabla y agregar una hilera inicial por defecto
+// Construir encabezado de la tabla, aplicar visibilidad según Labor y agregar una hilera inicial por defecto
 renderEvalThead();
+actualizarVisibilidadSeccionPlantas();
 addHilera();
 </script>
 </body>
