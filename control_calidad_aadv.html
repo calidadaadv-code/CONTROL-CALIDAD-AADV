@@ -44,9 +44,15 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; b
 .btn-remove { width: 36px; height: 36px; border: 0.5px solid rgba(0,0,0,0.15); border-radius: 10px; background: transparent; cursor: pointer; color: #999; font-size: 18px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .btn-add { width: 100%; padding: 10px; border: 1px dashed rgba(0,0,0,0.2); border-radius: 10px; background: transparent; cursor: pointer; font-size: 13px; color: #666; margin-top: 4px; font-family: inherit; }
 .photos-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
-.photo-thumb { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; border: 0.5px solid rgba(0,0,0,0.1); }
+.photo-thumb { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; border: 2.5px solid rgba(0,0,0,0.1); }
+.photo-thumb.tag-ok { border-color: #639922; }
+.photo-thumb.tag-fix { border-color: #e24b4a; }
 .photo-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .photo-del { position: absolute; top: 5px; right: 5px; width: 22px; height: 22px; background: rgba(0,0,0,0.55); border-radius: 50%; border: none; cursor: pointer; color: white; font-size: 14px; display: flex; align-items: center; justify-content: center; line-height: 1; }
+.photo-tag-row { position: absolute; bottom: 5px; left: 5px; right: 5px; display: flex; gap: 6px; justify-content: center; }
+.photo-tag-btn { width: 26px; height: 26px; border-radius: 50%; border: none; cursor: pointer; font-size: 14px; font-weight: 700; display: flex; align-items: center; justify-content: center; line-height: 1; background: rgba(255,255,255,0.85); color: #999; }
+.photo-tag-btn.tag-ok-btn.active { background: #639922; color: white; }
+.photo-tag-btn.tag-fix-btn.active { background: #e24b4a; color: white; }
 .add-photo-btn { aspect-ratio: 1; border: 1px dashed rgba(0,0,0,0.2); border-radius: 10px; display: flex; align-items: center; justify-content: center; cursor: pointer; flex-direction: column; gap: 5px; font-size: 11px; color: #999; background: #fafafa; }
 .add-photo-btn svg { width: 24px; height: 24px; stroke: #bbb; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .pct-wrap { text-align: center; margin: 10px 0 12px; }
@@ -482,8 +488,14 @@ function renderPhotos() {
   grid.innerHTML = '';
   photos.forEach((p, i) => {
     const div = document.createElement('div');
-    div.className = 'photo-thumb';
-    div.innerHTML = `<img src="${p.url}"><button class="photo-del" onclick="removePhoto(${i})">×</button>`;
+    div.className = 'photo-thumb' + (p.tag === 'ok' ? ' tag-ok' : p.tag === 'fix' ? ' tag-fix' : '');
+    div.innerHTML = `
+      <img src="${p.url}">
+      <button class="photo-del" onclick="removePhoto(${i})">×</button>
+      <div class="photo-tag-row">
+        <button class="photo-tag-btn tag-ok-btn${p.tag==='ok'?' active':''}" onclick="setPhotoTag(${i},'ok')" title="Bien ejecutado">✓</button>
+        <button class="photo-tag-btn tag-fix-btn${p.tag==='fix'?' active':''}" onclick="setPhotoTag(${i},'fix')" title="A corregir">✗</button>
+      </div>`;
     grid.appendChild(div);
   });
   const addBtn = document.createElement('div');
@@ -491,6 +503,14 @@ function renderPhotos() {
   addBtn.innerHTML = `<svg viewBox="0 0 24 24" style="width:24px;height:24px;stroke:#bbb;fill:none;stroke-width:1.5;stroke-linecap:round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span>Agregar foto</span>`;
   addBtn.onclick = () => document.getElementById('photoInput').click();
   grid.appendChild(addBtn);
+}
+
+// Marca una foto como "bien ejecutado" (✓ verde) o "a corregir" (✗ rojo).
+// Si ya tenía esa misma marca, se vuelve a tocar para quitarla (deseleccionar).
+function setPhotoTag(i, tag) {
+  const p = photos[i];
+  p.tag = (p.tag === tag) ? null : tag;
+  renderPhotos();
 }
 
 function removePhoto(i) { photos.splice(i, 1); renderPhotos(); }
@@ -742,6 +762,24 @@ function generatePDF() {
         doc.addImage(photo.url,'JPEG',offX,offY,drawW,drawH);
       }catch(e){}
       doc.setDrawColor(200,200,200); doc.setLineWidth(0.3); doc.rect(px,y,iw,ih);
+
+      // Distintivo de marca (✓ verde = bien ejecutado, ✗ roja = a corregir)
+      if (photo.tag === 'ok' || photo.tag === 'fix') {
+        const isOk = photo.tag === 'ok';
+        const col1 = isOk ? [99,153,34] : [226,75,74];
+        doc.setDrawColor(...col1); doc.setLineWidth(0.8); doc.rect(px,y,iw,ih);
+        const r = 3.2, bx = px + r + 1.5, by = y + r + 1.5;
+        doc.setFillColor(...col1); doc.circle(bx, by, r, 'F');
+        doc.setDrawColor(255,255,255); doc.setLineWidth(0.6);
+        if (isOk) {
+          doc.line(bx-1.4, by+0.2, bx-0.3, by+1.3);
+          doc.line(bx-0.3, by+1.3, bx+1.6, by-1.2);
+        } else {
+          doc.line(bx-1.3, by-1.3, bx+1.3, by+1.3);
+          doc.line(bx-1.3, by+1.3, bx+1.3, by-1.3);
+        }
+      }
+
       col++; if(col===4)col=0;
     }
     y+=ih+8;
